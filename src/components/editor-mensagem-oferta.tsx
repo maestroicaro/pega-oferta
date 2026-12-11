@@ -292,10 +292,10 @@ export function EditorMensagemOferta({
 
           <div className="flex-1 rounded-[16px] border border-linha bg-[#efeae2] p-4">
             {modoBotoes ? (
-              /* Cartao interativo do WhatsApp: foto no topo, texto no corpo branco e
-                 botoes em linhas largas centralizadas com divisórias (estilo native flow). */
-              <div className="ml-auto max-w-[320px] overflow-hidden rounded-[12px] bg-white shadow-sm">
-                <div className="flex h-28 items-center justify-center bg-[#f0f2f5] text-xs font-semibold text-[#57524b]">
+              /* Cartao interativo do WhatsApp (mensagem ENVIADA): bolha verde, foto no topo e
+                 botoes em linhas largas centralizadas com divisórias translucidas (native flow). */
+              <div className="ml-auto max-w-[320px] overflow-hidden rounded-[12px] rounded-tr-[4px] bg-[#d9fdd3] shadow-sm">
+                <div className="flex h-28 items-center justify-center bg-white/90 text-xs font-semibold text-[#57524b]">
                   [Foto oficial do produto]
                 </div>
                 <div className="space-y-0.5 whitespace-pre-wrap break-words px-3 pt-2.5 text-[12.5px] leading-snug text-[#111b21]">
@@ -306,9 +306,9 @@ export function EditorMensagemOferta({
                   ))}
                 </div>
                 <p className="mb-1.5 mt-1 pr-3 text-right text-[10px] text-[#667781]">19:42 ✓✓</p>
-                <div className="border-t border-[#e9ebeb]">
+                <div className="border-t border-black/10">
                   <div
-                    className={`flex items-center justify-center gap-2 border-b border-[#e9ebeb] px-3 py-3 text-[12.5px] font-medium ${
+                    className={`flex items-center justify-center gap-2 border-b border-black/10 px-3 py-3 text-[12.5px] font-medium ${
                       comCupom ? "text-[#3b4a54]" : "text-[#86969f]"
                     }`}
                   >
