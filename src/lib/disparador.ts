@@ -96,7 +96,7 @@ export function dentroDaJanela(inicio: string, fim: string): boolean {
   return ini < fi ? atual >= ini && atual < fi : atual >= ini || atual < fi;
 }
 
-function contarEnviosHoje(): number {
+export function contarEnviosHoje(): number {
   const row = getDb()
     .prepare("SELECT COUNT(*) as total FROM envios WHERE status IN ('enviado', 'simulado') AND criado_em >= ?")
     .get(inicioDoDiaISO()) as { total: number };
@@ -104,7 +104,7 @@ function contarEnviosHoje(): number {
 }
 
 /** Segundos que ainda faltam para respeitar o intervalo minimo entre envios (0 = pode enviar). */
-function segundosParaProximoEnvio(intervaloSeg: number): number {
+export function segundosParaProximoEnvio(intervaloSeg: number): number {
   if (!(intervaloSeg > 0)) return 0;
   const row = getDb()
     .prepare("SELECT MAX(criado_em) as ultimo FROM envios WHERE status IN ('enviado', 'simulado')")

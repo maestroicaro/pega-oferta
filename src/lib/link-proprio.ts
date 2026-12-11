@@ -216,3 +216,14 @@ export function cliquesDesde(desde: string): CliqueComCanal[] {
     )
     .all(desde) as unknown as CliqueComCanal[];
 }
+
+/** Cliques de uma oferta, separados por destino (grupo/canal). Usado pela API v1. */
+export function cliquesDaOferta(ofertaId: string): Array<{ jid: string; cliques: number; unicos: number }> {
+  return db()
+    .prepare(
+      `SELECT l.jid AS jid, COUNT(c.id) AS cliques, COALESCE(SUM(c.unico), 0) AS unicos
+       FROM links_curtos l LEFT JOIN cliques c ON c.codigo = l.codigo
+       WHERE l.oferta_id = ? GROUP BY l.jid ORDER BY cliques DESC`
+    )
+    .all(ofertaId) as unknown as Array<{ jid: string; cliques: number; unicos: number }>;
+}

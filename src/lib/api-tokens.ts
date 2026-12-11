@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { gerarId, getDb } from "./db";
 import { COOKIE_NOME, usuarioPorCookie } from "./auth";
 import { ehChamadaInterna, iguaisSemVazarTempo } from "./segredo-interno";
+import { ESCOPOS_COMPLETO, normalizarEscopos, temEscopo, type Escopo } from "./escopos";
 
 export interface ApiTokenRow {
   id: string;
@@ -36,8 +37,9 @@ export function getDbTokens() {
   return db;
 }
 
-export function criarTokenApi(nome: string, escopos = "ofertas,cupons,disparar,grupos"): ApiTokenRow {
+export function criarTokenApi(nome: string, escoposBrutos = ESCOPOS_COMPLETO): ApiTokenRow {
   const db = getDbTokens();
+  const escopos = normalizarEscopos(escoposBrutos);
   const id = gerarId("tok");
   const segredo = crypto.randomBytes(24).toString("hex");
   const token = `po_live_${segredo}`;
@@ -100,32 +102,62 @@ export function tokenDoPedido(headers: Headers): string {
   return bearer || xKey;
 }
 
-/** O token de API (ou a PEGA_OFERTA_API_KEY) e valido? Retorna o nome de quem usou, ou null. */
-export function validarTokenApi(candidato: string): string | null {
+/**
+ * O token de API (ou a PEGA_OFERTA_API_KEY) e valido? Retorna quem usou e as permissoes, ou null.
+ * A PEGA_OFERTA_API_KEY do .env tem acesso completo.
+ */
+export function validarTokenApi(candidato: string): { nome: string; escopos: string } | null {
   if (!candidato) return null;
   const envKey = (process.env.PEGA_OFERTA_API_KEY || "").trim();
-  if (envKey && iguaisSemVazarTempo(candidato, envKey)) return "env";
+  if (envKey && iguaisSemVazarTempo(candidato, envKey)) return { nome: "env", escopos: ESCOPOS_COMPLETO };
 
   const db = getDbTokens();
   const row = db
-    .prepare("SELECT id, nome FROM api_tokens WHERE token = ? AND ativo = 1 LIMIT 1")
-    .get(candidato) as { id: string; nome: string } | undefined;
+    .prepare("SELECT id, nome, escopos FROM api_tokens WHERE token = ? AND ativo = 1 LIMIT 1")
+    .get(candidato) as { id: string; nome: string; escopos: string } | undefined;
   if (!row) return null;
   db.prepare("UPDATE api_tokens SET ultimo_uso = ? WHERE id = ?").run(new Date().toISOString(), row.id);
-  return row.nome;
+  return { nome: row.nome, escopos: row.escopos };
+}
+
+export interface AuthApiV1 {
+  ok: boolean;
+  origem?: string;
+  escopos?: string;
+  /** 401 = sem token valido; 403 = token valido sem a permissao pedida. */
+  status?: 401 | 403;
+  erro?: string;
 }
 
 /**
  * Autentica a /api/v1. Vale: token de API, PEGA_OFERTA_API_KEY, sessao do painel
  * ou o segredo interno (servico do WhatsApp e coletor). Sem nada disso, nega.
+ * Com `escopo`, o token tambem precisa ter essa permissao (painel e chamada interna tem todas).
  */
-export function autenticarApiV1(req: Request): { ok: boolean; origem?: string } {
-  if (ehChamadaInterna(req.headers)) return { ok: true, origem: "interno" };
+export function autenticarApiV1(req: Request, escopo?: Escopo): AuthApiV1 {
+  if (ehChamadaInterna(req.headers)) return { ok: true, origem: "interno", escopos: ESCOPOS_COMPLETO };
 
-  const nome = validarTokenApi(tokenDoPedido(req.headers));
-  if (nome) return { ok: true, origem: nome };
+  const token = validarTokenApi(tokenDoPedido(req.headers));
+  if (token) {
+    if (escopo && !temEscopo(token.escopos, escopo)) {
+      return {
+        ok: false,
+        status: 403,
+        origem: token.nome,
+        escopos: token.escopos,
+        erro: `Este token nao tem a permissao "${escopo}". Gere um token com essa permissao em Conexoes > API.`,
+      };
+    }
+    return { ok: true, origem: token.nome, escopos: token.escopos };
+  }
 
-  if (usuarioPorCookie(lerCookie(req.headers, COOKIE_NOME))) return { ok: true, origem: "painel" };
+  if (usuarioPorCookie(lerCookie(req.headers, COOKIE_NOME))) {
+    return { ok: true, origem: "painel", escopos: ESCOPOS_COMPLETO };
+  }
 
-  return { ok: false };
+  return {
+    ok: false,
+    status: 401,
+    erro: "Token de API invalido ou ausente. Envie Authorization: Bearer po_live_...",
+  };
 }

@@ -6,23 +6,78 @@ import { jaExisteRecente } from "@/lib/coletor";
 import { dispararOferta } from "@/lib/disparador";
 import { registrarCupomAutomatico } from "@/lib/scraper-og";
 import { registrarPrecoHistorico } from "@/lib/db-v3";
-import { autenticarApiV1 } from "@/lib/api-tokens";
+import { booleanoParam, dataParam, exigirApiV1, lerCursor, listaParam, montarCursor, numeroParam } from "@/lib/api-v1";
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Lista ofertas, das mais novas para as mais velhas.
+ * Filtros (todos opcionais): status=nova,aprovada,enviada,descartada · loja=amazon,mercadolivre,shopee,aliexpress
+ * · desde=ISO · ate=ISO · com_cupom=1 · desconto_min=20 · q=texto no titulo · limite=1..200 (padrao 50)
+ * · cursor=<proximo_cursor> para a proxima pagina.
+ */
 export async function GET(req: Request) {
-  if (!autenticarApiV1(req).ok) {
-    return NextResponse.json({ erro: "Token de API invalido ou ausente. Envie Authorization: Bearer po_live_..." }, { status: 401 });
-  }
+  const { negado } = exigirApiV1(req, "ler");
+  if (negado) return negado;
   const db = getDbV4();
-  const ofertas = db.prepare("SELECT * FROM ofertas ORDER BY criado_em DESC LIMIT 50").all();
-  return NextResponse.json({ ofertas });
+  const p = new URL(req.url).searchParams;
+  const onde: string[] = ["exemplo = 0"];
+  const args: Array<string | number> = [];
+
+  const status = listaParam(p, "status");
+  if (status.length) {
+    onde.push(`status IN (${status.map(() => "?").join(",")})`);
+    args.push(...status);
+  }
+  const lojas = listaParam(p, "loja");
+  if (lojas.length) {
+    onde.push(`loja IN (${lojas.map(() => "?").join(",")})`);
+    args.push(...lojas);
+  }
+  const desde = dataParam(p, "desde");
+  if (desde) {
+    onde.push("criado_em >= ?");
+    args.push(desde);
+  }
+  const ate = dataParam(p, "ate");
+  if (ate) {
+    onde.push("criado_em <= ?");
+    args.push(ate);
+  }
+  const cursor = lerCursor(p.get("cursor"));
+  if (cursor) {
+    onde.push("(criado_em < ? OR (criado_em = ? AND id < ?))");
+    args.push(cursor.criado_em, cursor.criado_em, cursor.id);
+  }
+  const comCupom = booleanoParam(p, "com_cupom");
+  if (comCupom === true) onde.push("cupom != ''");
+  if (comCupom === false) onde.push("cupom = ''");
+  const descontoMin = numeroParam(p, "desconto_min", 0, 0, 100);
+  if (descontoMin > 0) {
+    onde.push("COALESCE(desconto_pct, 0) >= ?");
+    args.push(descontoMin);
+  }
+  const q = (p.get("q") || "").trim();
+  if (q) {
+    onde.push("titulo LIKE ?");
+    args.push(`%${q.replace(/[%_]/g, "")}%`);
+  }
+  const limite = numeroParam(p, "limite", 50, 1, 200);
+
+  const ofertas = db
+    .prepare(`SELECT * FROM ofertas WHERE ${onde.join(" AND ")} ORDER BY criado_em DESC, id DESC LIMIT ?`)
+    .all(...args, limite + 1) as Array<{ id: string; criado_em: string }>;
+  const temMais = ofertas.length > limite;
+  const pagina = temMais ? ofertas.slice(0, limite) : ofertas;
+  return NextResponse.json({
+    ofertas: pagina,
+    proximo_cursor: temMais ? montarCursor(pagina[pagina.length - 1]) : null,
+  });
 }
 
 export async function POST(req: Request) {
-  if (!autenticarApiV1(req).ok) {
-    return NextResponse.json({ erro: "Token de API invalido ou ausente. Envie Authorization: Bearer po_live_..." }, { status: 401 });
-  }
+  const { negado } = exigirApiV1(req, "ofertas");
+  if (negado) return negado;
   const db = getDbV4();
   const body = (await req.json()) as {
     texto?: string;

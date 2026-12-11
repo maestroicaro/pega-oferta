@@ -4,7 +4,9 @@ import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
 import { Gaveta } from "@/components/ui/gaveta";
 import Link from "next/link";
+import { ENDPOINTS_V1, type EndpointV1 } from "@/lib/endpoints-v1";
 import {
+  BookOpen,
   Check,
   CheckCircle2,
   Copy,
@@ -53,8 +55,42 @@ interface ApiTokenItem {
   nome: string;
   token_preview: string;
   escopos: string;
+  /** Rotulo legivel das permissoes ("só leitura", "acesso completo"...). */
+  permissoes?: string;
   ultimo_uso: string | null;
   criado_em: string;
+}
+
+const NOMES_ESCOPO: Record<EndpointV1["escopo"], string> = {
+  ler: "leitura",
+  ofertas: "ofertas",
+  cupons: "cupons",
+  disparar: "disparar",
+};
+
+function CartaoEndpoint({ e }: { e: EndpointV1 }) {
+  const consulta = e.parametros.filter((p) => p.onde === "query").map((p) => p.nome);
+  const corpo = e.parametros.filter((p) => p.onde === "body").map((p) => (p.obrigatorio ? `${p.nome}*` : p.nome));
+  return (
+    <div className="rounded-[8px] border border-linha bg-superficie p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 font-mono text-[11px]">
+        <span className="break-all">
+          <strong className={e.metodo === "GET" ? "text-ok" : "text-fogo"}>{e.metodo}</strong> {e.caminho}
+        </span>
+        <span className="rounded-full border border-linha px-1.5 py-px font-sans text-[10px] font-semibold text-tinta-3">
+          {NOMES_ESCOPO[e.escopo]}
+        </span>
+      </div>
+      <p className="mt-1 text-[11px] font-semibold text-tinta">{e.resumo}</p>
+      <p className="mt-0.5 text-[11px] leading-snug text-tinta-3">{e.descricao}</p>
+      {consulta.length > 0 && (
+        <p className="mt-1 break-words font-mono text-[10px] text-tinta-3">?{consulta.join(" · ")}</p>
+      )}
+      {corpo.length > 0 && (
+        <p className="mt-1 break-words font-mono text-[10px] text-tinta-3">corpo: {corpo.join(" · ")}</p>
+      )}
+    </div>
+  );
 }
 
 const LABELS_TIPO: Record<Conexao["tipo"], string> = {
@@ -90,6 +126,11 @@ export default function ConexoesPage() {
   // API Tokens para IAs / OpenBot
   const [tokensApi, setTokensApi] = useState<ApiTokenItem[]>([]);
   const [nomeNovoToken, setNomeNovoToken] = useState("");
+  const [acessoNovoToken, setAcessoNovoToken] = useState<"completo" | "leitura">("completo");
+  const [baseApi, setBaseApi] = useState("http://localhost:3000");
+  useEffect(() => {
+    setBaseApi(window.location.origin);
+  }, []);
   const [criandoToken, setCriandoToken] = useState(false);
   const [tokenRecemCriado, setTokenRecemCriado] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
@@ -186,7 +227,10 @@ export default function ConexoesPage() {
       const res = await fetch("/api/tokens", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ nome: nomeNovoToken.trim() || "OpenBot / IA" }),
+        body: JSON.stringify({
+          nome: nomeNovoToken.trim() || "OpenBot / IA",
+          escopos: acessoNovoToken === "leitura" ? "ler" : "ler,ofertas,cupons,disparar",
+        }),
       });
       const data = (await res.json()) as { token?: { token: string } };
       if (data.token?.token) {
@@ -474,6 +518,15 @@ export default function ConexoesPage() {
             placeholder="Nome do token (ex.: OpenBot, Claude, n8n Produção)"
             className="campo flex-1 text-sm"
           />
+          <select
+            value={acessoNovoToken}
+            onChange={(e) => setAcessoNovoToken(e.target.value as "completo" | "leitura")}
+            className="campo text-sm sm:w-56"
+            aria-label="Permissões do token"
+          >
+            <option value="completo">Acesso completo (ler, cadastrar e disparar)</option>
+            <option value="leitura">Só leitura (agentes de IA)</option>
+          </select>
           <button
             type="submit"
             disabled={criandoToken}
@@ -515,7 +568,7 @@ export default function ConexoesPage() {
                 <div>
                   <p className="font-semibold text-tinta">{t.nome}</p>
                   <p className="mt-0.5 font-mono text-[11px] text-tinta-3">
-                    {t.token_preview} · escopos: {t.escopos}
+                    {t.token_preview} · {t.permissoes || `escopos: ${t.escopos}`}
                     {t.ultimo_uso ? ` · último uso: ${new Date(t.ultimo_uso).toLocaleString("pt-BR")}` : " · nunca usado"}
                   </p>
                 </div>
@@ -532,34 +585,67 @@ export default function ConexoesPage() {
           </div>
         )}
 
+        <p className="mt-3 text-[11px] leading-relaxed text-tinta-3">
+          <strong className="text-tinta-2">Só leitura</strong> é o indicado para agentes de IA: eles consultam ofertas,
+          relatório, esteira e histórico, mas não cadastram nem disparam. Tokens criados antes desta versão continuam com
+          acesso completo.
+        </p>
+
         <details className="mt-4 rounded-[12px] border border-linha bg-fundo/60 p-4">
           <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-bold text-tinta">
             <span className="inline-flex items-center gap-2">
               <Terminal className="h-4 w-4 text-fogo" />
-              <span>Endpoints prontos da API v1 (Bearer Token)</span>
+              <span>Endpoints da API v1 ({ENDPOINTS_V1.length}) · Bearer Token</span>
             </span>
-            <span className="text-tinta-3">Ver exemplos</span>
+            <span className="text-tinta-3">Ver endpoints</span>
           </summary>
-          <div className="mt-3 space-y-2.5 text-xs text-tinta-2">
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <div className="rounded-[8px] border border-linha bg-superficie p-2.5 font-mono text-[11px]">
-                <strong className="text-ok">GET</strong> /api/v1/status · Saúde e contadores
-              </div>
-              <div className="rounded-[8px] border border-linha bg-superficie p-2.5 font-mono text-[11px]">
-                <strong className="text-ok">GET</strong> /api/v1/grupos · Instâncias e grupos WA
-              </div>
-              <div className="rounded-[8px] border border-linha bg-superficie p-2.5 font-mono text-[11px]">
-                <strong className="text-fogo">POST</strong> /api/v1/ofertas · Criar/parsear oferta
-              </div>
-              <div className="rounded-[8px] border border-linha bg-superficie p-2.5 font-mono text-[11px]">
-                <strong className="text-fogo">POST</strong> /api/v1/disparar · Disparar nos grupos
-              </div>
-              <div className="rounded-[8px] border border-linha bg-superficie p-2.5 font-mono text-[11px]">
-                <strong className="text-ok">GET/POST</strong> /api/v1/cupons · Listar ou salvar cupom
-              </div>
+          <div className="mt-3 space-y-3 text-xs text-tinta-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-linha bg-superficie p-3">
+              <p className="max-w-xl text-[11px] leading-relaxed text-tinta-3">
+                Para um agente de IA entender a API sozinho, entregue a ele a documentação completa (OpenAPI). Ela usa o
+                mesmo token.
+              </p>
+              <a
+                href="/api/v1/openapi"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-[8px] bg-acao px-3 py-1.5 text-xs font-semibold text-acao-texto hover:bg-acao-forte"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Abrir documentação OpenAPI</span>
+              </a>
             </div>
+
+            <p className="text-[11px] font-bold uppercase tracking-wider text-tinta-3">Consultas (permissão leitura)</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {ENDPOINTS_V1.filter((e) => e.metodo === "GET").map((e) => (
+                <CartaoEndpoint key={`${e.metodo} ${e.caminho}`} e={e} />
+              ))}
+            </div>
+
+            <p className="text-[11px] font-bold uppercase tracking-wider text-tinta-3">Ações</p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {ENDPOINTS_V1.filter((e) => e.metodo === "POST").map((e) => (
+                <CartaoEndpoint key={`${e.metodo} ${e.caminho}`} e={e} />
+              ))}
+            </div>
+
+            <p className="text-[11px] text-tinta-3">
+              Listas paginadas devolvem <code>proximo_cursor</code>: mande de volta em <code>?cursor=</code> para a próxima
+              página. Campos com * são obrigatórios.
+            </p>
+
             <pre className="overflow-x-auto rounded-[10px] bg-rebaixo p-3.5 font-mono text-[11px] leading-relaxed text-tinta">
-{`curl -X POST http://localhost:3000/api/v1/ofertas \\
+{`# Ofertas novas da Shopee com cupom
+curl "${baseApi}/api/v1/ofertas?status=nova&loja=shopee&com_cupom=1" \\
+  -H "Authorization: Bearer SEU_TOKEN_PO_LIVE"
+
+# Desempenho dos últimos 7 dias
+curl "${baseApi}/api/v1/relatorio?dias=7" \\
+  -H "Authorization: Bearer SEU_TOKEN_PO_LIVE"
+
+# Cadastrar e disparar uma oferta (token com acesso completo)
+curl -X POST ${baseApi}/api/v1/ofertas \\
   -H "Authorization: Bearer SEU_TOKEN_PO_LIVE" \\
   -H "Content-Type: application/json" \\
   -d '{"texto": "SSD 1TB R$ 349 https://www.amazon.com.br/dp/B0BBWH1R8H", "disparar": true}'`}

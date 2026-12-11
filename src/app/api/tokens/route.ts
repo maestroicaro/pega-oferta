@@ -1,10 +1,13 @@
 import { NextResponse } from "next/server";
 import { criarTokenApi, listarTokensApi, revogarTokenApi } from "@/lib/api-tokens";
+import { descreverEscopos, normalizarEscopos } from "@/lib/escopos";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  return NextResponse.json({ tokens: listarTokensApi() });
+  return NextResponse.json({
+    tokens: listarTokensApi().map((t) => ({ ...t, permissoes: descreverEscopos(t.escopos) })),
+  });
 }
 
 export async function POST(req: Request) {
@@ -13,7 +16,8 @@ export async function POST(req: Request) {
     escopos?: string;
   };
   const nome = (body.nome || "").trim() || "OpenBot / IA";
-  const escopos = (body.escopos || "ofertas,cupons,disparar,grupos").trim();
+  // Sem escopos = acesso completo. Valores desconhecidos sao ignorados.
+  const escopos = normalizarEscopos(body.escopos);
   const criado = criarTokenApi(nome, escopos);
   return NextResponse.json({ ok: true, token: criado }, { status: 201 });
 }

@@ -10,6 +10,13 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 🤖 API para agentes de IA: permissões, mais consultas e OpenAPI (v1.5.0)
+
+- 🔐 **Token "Só leitura"**: em **Conexões → API**, escolha o acesso ao gerar o token. O de leitura consulta tudo, mas não cadastra nem dispara (responde 403). Ideal para agentes de IA. **Tokens antigos continuam com acesso completo**: nenhuma integração para.
+- 🔎 **Novas consultas** na `/api/v1`: `travas` (quanto ainda dá para enviar), `ofertas` com filtros e paginação, `ofertas/{id}` (esteira, envios, cliques e histórico de preço), `relatorio` (comissão por canal), `esteira`, `envios` e `cupons` com filtros. `grupos` agora traz a configuração de cada grupo.
+- 📘 **Documentação OpenAPI** em `/api/v1/openapi`: entregue ao agente e ele entende a API sozinho. O bloco de endpoints em Conexões mostra todas as rotas, com a permissão de cada uma.
+- 🛡️ **Texto livre no `/api/v1/disparar` agora respeita as travas anti-ban** (limite do dia, janela e intervalo) e fica no histórico de envios, contando no limite. Para passar por cima, como antes: `"ignorar_travas": true`.
+
 ## 🖱️ Cupom em botão de "Copiar código" + botão de "Ver oferta" (v1.4.2)
 
 - 🖱️ **No WhatsApp QR (Baileys), o cupom pode virar um botão nativo de copiar código**, aquele de mensagens OTP: o grupo recebe a mensagem com os botões **"Copiar código"** e **"Ver oferta"** (link com a sua tag e o rastreamento do grupo), em vez do cupom e do link em texto corrido.
@@ -348,16 +355,27 @@ Cole em **Contas de Afiliado**. Não sabe qual é a sua? Gere um link no portal 
 
 ## Agentes e API
 
-1. **Conexões → API do Sistema & Tokens → Novo token** (um por agente).
+1. **Conexões → API do Sistema & Tokens → Novo token** (um por agente). Para agentes de IA, escolha **Só leitura**.
 2. Use sempre o header `Authorization: Bearer po_live_...`.
+3. Para o agente entender a API sozinho, entregue a ele `GET /api/v1/openapi` (documentação OpenAPI, mesmo token).
 
-| Método | Rota | Faz |
-| --- | --- | --- |
-| `GET` | `/api/v1/status` | saúde da operação, WhatsApp conectados e contadores |
-| `GET` | `/api/v1/grupos` | grupos do WhatsApp conectados |
-| `GET` / `POST` | `/api/v1/ofertas` | lista ou manda ofertas novas para o catálogo |
-| `POST` | `/api/v1/disparar` | dispara uma oferta nos grupos escolhidos |
-| `GET` / `POST` | `/api/v1/cupons` | lista ou cadastra cupons no Radar |
+**Permissões do token:** `ler` (todas as consultas), `ofertas`, `cupons` e `disparar`. Tokens criados antes da v1.5.0 continuam com acesso completo.
+
+| Método | Rota | Permissão | Faz |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/status` | ler | saúde da operação, WhatsApp conectados, contadores e permissões do token |
+| `GET` | `/api/v1/travas` | ler | quanto ainda dá para enviar hoje, janela, intervalo e modo teste |
+| `GET` | `/api/v1/ofertas` | ler | busca ofertas: `status`, `loja`, `com_cupom`, `desconto_min`, `q`, `desde`, `ate`, `limite`, `cursor` |
+| `GET` | `/api/v1/ofertas/{id}` | ler | oferta + esteira por grupo (com motivo do descarte) + envios + cliques + histórico de preço |
+| `GET` | `/api/v1/relatorio` | ler | posts, cliques, vendas e comissão por canal e por dia (`dias=1..90`) |
+| `GET` | `/api/v1/esteira` | ler | chegaram, fila, enviadas e descartadas por grupo (`jid`, `etapa`) |
+| `GET` | `/api/v1/envios` | ler | histórico de envios com erros e bloqueios (`status`, `destino`, `oferta_id`, `desde`, `cursor`) |
+| `GET` | `/api/v1/grupos` | ler | grupos do WhatsApp + configuração de cada um no pega |
+| `GET` | `/api/v1/cupons` | ler | cupons do Radar (`status`, `loja`, `q`) |
+| `GET` | `/api/v1/openapi` | qualquer | documentação OpenAPI completa |
+| `POST` | `/api/v1/ofertas` | ofertas | manda ofertas novas para o catálogo |
+| `POST` | `/api/v1/cupons` | cupons | cadastra cupons no Radar |
+| `POST` | `/api/v1/disparar` | disparar | dispara uma oferta ou texto livre nos grupos escolhidos |
 
 ## Subir em produção
 
