@@ -1,0 +1,5 @@
+# Usado pelo EasyPanel (builder Nixpacks), que nao le o Dockerfile do repo.
+# O painel precisa escutar em 0.0.0.0 para o proxy (Traefik) alcançar o container.
+# Instalacoes locais (instalar.sh / instalar.bat) continuam com `npm start` em 127.0.0.1.
+[start]
+cmd = "npx next start -H 0.0.0.0"
