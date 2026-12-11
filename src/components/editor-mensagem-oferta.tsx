@@ -8,6 +8,10 @@ interface Props {
   marcaNome: string;
   templateInicial: string;
   onSalvo?: (novoTemplate: string) => void;
+  /** "template_mensagem" (padrao) ou "template_mensagem_botoes" (mensagem com botoes no WhatsApp QR). */
+  campo?: "template_mensagem" | "template_mensagem_botoes";
+  titulo?: string;
+  subtitulo?: string;
 }
 
 const VARIAVEIS: Array<{ chave: string; label: string; exemplo: string }> = [
@@ -42,6 +46,22 @@ const PRESETS: Array<{ nome: string; texto: string }> = [
   {
     nome: "Completo c/ Parcelas",
     texto: `⚡ *{{titulo}}*\n\n💰 {{bloco_preco}}\n💳 {{parcelas}}\n{{bloco_cupom}}\n🏪 {{loja}}\n\n🔗 *Link oficial:* {{link}}\n\n_{{marca}}_`,
+  },
+];
+
+/** Presets do modo com botoes (o cupom e o link ficam nos botoes, nao no texto). */
+const PRESETS_BOTOES: Array<{ nome: string; texto: string }> = [
+  {
+    nome: "Botões Padrão",
+    texto: `🔥 *{{titulo}}*\n\n💰 {{bloco_preco}}\n\n👇 Pegue pelo botão`,
+  },
+  {
+    nome: "Botões Urgente",
+    texto: `🚨 *BAIXOU na {{loja}}!*\n\n*{{titulo}}*\n\n💸 *{{preco}}* ({{desconto}} OFF)\n\n👇 Copie o cupom e abra a oferta`,
+  },
+  {
+    nome: "Botões Minimalista",
+    texto: `*{{titulo}}*\n{{bloco_preco}}`,
   },
 ];
 
@@ -106,8 +126,13 @@ export function EditorMensagemOferta({
   marcaNome,
   templateInicial,
   onSalvo,
+  campo = "template_mensagem",
+  titulo = "Modelo da Mensagem nos Grupos",
+  subtitulo = "Personalize exatamente como cada oferta cai no WhatsApp e Telegram. Linhas com variáveis vazias (ex.: oferta sem cupom) somem automaticamente.",
 }: Props) {
-  const [template, setTemplate] = useState(templateInicial || PRESETS[0].texto);
+  const modoBotoes = campo === "template_mensagem_botoes";
+  const presets = modoBotoes ? PRESETS_BOTOES : PRESETS;
+  const [template, setTemplate] = useState(templateInicial || (modoBotoes ? "" : PRESETS[0].texto));
   const [comCupom, setComCupom] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [salvoOk, setSalvoOk] = useState(false);
@@ -136,7 +161,9 @@ export function EditorMensagemOferta({
       const res = await fetch(`/api/marcas/${marcaId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ template_mensagem: template }),
+        body: JSON.stringify(
+          modoBotoes ? { template_mensagem_botoes: template } : { template_mensagem: template }
+        ),
       });
       if (res.ok) {
         setSalvoOk(true);
@@ -156,12 +183,12 @@ export function EditorMensagemOferta({
         <div>
           <div className="flex items-center gap-2">
             <MessageSquareText className="h-4 w-4 text-fogo" />
-            <h2 className="font-display text-base font-extrabold text-tinta">
-              Modelo da Mensagem nos Grupos
-            </h2>
+            <h2 className="font-display text-base font-extrabold text-tinta">{titulo}</h2>
           </div>
           <p className="mt-1 text-xs text-tinta-3">
-            Personalize exatamente como cada oferta cai no WhatsApp e Telegram. Linhas com variáveis vazias (ex.: oferta sem cupom) somem automaticamente.
+            {modoBotoes
+              ? "Se preencher, ofertas com cupom enviadas pelo WhatsApp QR (QR Code, sem Evolution/Z-API) vão com botão de copiar o código e botão de abrir a oferta. Deixe vazio para enviar tudo como texto normal."
+              : subtitulo}
           </p>
         </div>
 
@@ -172,7 +199,9 @@ export function EditorMensagemOferta({
           className="inline-flex h-10 items-center gap-2 rounded-[10px] bg-acao px-4 text-sm font-semibold text-acao-texto transition hover:bg-acao-forte disabled:opacity-50"
         >
           {salvoOk ? <Check className="h-4 w-4" /> : <Save className="h-4 w-4" />}
-          <span>{salvando ? "Salvando..." : salvoOk ? "Modelo salvo!" : "Salvar modelo"}</span>
+          <span>
+            {salvando ? "Salvando..." : salvoOk ? "Modelo salvo!" : modoBotoes ? "Salvar modelo dos botões" : "Salvar modelo"}
+          </span>
         </button>
       </div>
 
@@ -182,7 +211,7 @@ export function EditorMensagemOferta({
           <Sparkles className="h-3 w-3" />
           Presets:
         </span>
-        {PRESETS.map((p) => (
+        {presets.map((p) => (
           <button
             key={p.nome}
             type="button"
@@ -192,6 +221,15 @@ export function EditorMensagemOferta({
             {p.nome}
           </button>
         ))}
+        {modoBotoes && (
+          <button
+            type="button"
+            onClick={() => setTemplate("")}
+            className="rounded-full border border-linha-forte bg-fundo px-3 py-1 text-xs font-semibold text-tinta-2 transition hover:border-fogo hover:text-fogo"
+          >
+            Desativar botões
+          </button>
+        )}
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -222,11 +260,16 @@ export function EditorMensagemOferta({
             value={template}
             onChange={(e) => setTemplate(e.target.value)}
             className="campo font-mono text-xs leading-relaxed"
-            placeholder="Escreva o modelo da mensagem..."
+            placeholder={
+              modoBotoes && !template
+                ? "Vazio = botões desligados (mensagem vai como texto normal). Cole um preset acima ou escreva o modelo da mensagem..."
+                : "Escreva o modelo da mensagem..."
+            }
           />
           <p className="text-[11px] text-tinta-3">
             Formatação do WhatsApp: <code>*negrito*</code>, <code>~riscado~</code>,{" "}
             <code>_itálico_</code> e <code>`cupom`</code>.
+            {modoBotoes && " O cupom vira o botão “Copiar código” e o link da oferta (com a sua tag) vira o botão “Ver oferta” automaticamente."}
           </p>
         </div>
 
@@ -259,6 +302,22 @@ export function EditorMensagemOferta({
                   </p>
                 ))}
               </div>
+              {modoBotoes && (
+                <div className="mt-2 flex justify-end gap-1.5">
+                  <span
+                    className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${
+                      comCupom
+                        ? "bg-white text-[#111b21] shadow-sm"
+                        : "border border-[#c9d1c7] bg-transparent text-[#86969f]"
+                    }`}
+                  >
+                    {comCupom ? "⌨ Copiar código: JBL15" : "Copiar código (sem cupom)"}
+                  </span>
+                  <span className="rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#111b21] shadow-sm">
+                    🔗 Ver oferta
+                  </span>
+                </div>
+              )}
               <p className="mt-1 text-right text-[10px] text-[#667781]">19:42 ✓✓</p>
             </div>
           </div>

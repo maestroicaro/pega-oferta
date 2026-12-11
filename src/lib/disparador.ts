@@ -115,10 +115,27 @@ function segundosParaProximoEnvio(intervaloSeg: number): number {
   return falta > 0 ? Math.ceil(falta / 1000) : 0;
 }
 
+/** Botao de mensagem interativa do WhatsApp QR: copiar codigo ou abrir link. */
+export interface BotaoInterativo {
+  tipo: "copiar" | "url";
+  texto: string;
+  codigo?: string;
+  url?: string;
+}
+
+/** Monta os dois botoes padrao da oferta (cupom + link com a tag do destino). */
+function botoesDaOferta(cupom: string, urlAfiliado: string): BotaoInterativo[] {
+  return [
+    { tipo: "copiar", texto: "Copiar código", codigo: cupom },
+    { tipo: "url", texto: "Ver oferta", url: urlAfiliado },
+  ];
+}
+
 async function enviarParaConexao(
   conexao: Conexao,
   mensagem: string,
-  imagemUrl: string
+  imagemUrl: string,
+  botoes?: BotaoInterativo[]
 ): Promise<{ ok: boolean; detalhe: string }> {
   try {
     if (conexao.tipo === "telegram") {
@@ -199,7 +216,12 @@ async function enviarParaConexao(
           "Content-Type": "application/json",
           ...cabecalhosWhatsapp(conexao.token),
         },
-        body: JSON.stringify({ destino: conexao.destino, texto: mensagem, imagem_url: imagemUrl }),
+        body: JSON.stringify({
+          destino: conexao.destino,
+          texto: mensagem,
+          imagem_url: imagemUrl,
+          ...(botoes && botoes.length ? { botoes } : {}),
+        }),
       });
       if (!res.ok) {
         return { ok: false, detalhe: `Servico Baileys retornou HTTP ${res.status}.` };
@@ -271,6 +293,11 @@ export async function dispararOferta(
 
   const cfg = getConfigOperacao();
   const mensagem = formatarMensagemOferta(oferta, marca.template_mensagem);
+  // Modelo com botoes: so vale para WhatsApp QR e so quando a oferta tem cupom
+  const templateBotoes = (marca.template_mensagem_botoes || "").trim();
+  const mensagemBotoes =
+    templateBotoes && oferta.cupom ? formatarMensagemOferta(oferta, templateBotoes) : "";
+  const botoesDaMarca = mensagemBotoes ? botoesDaOferta(oferta.cupom, oferta.url_afiliado) : undefined;
   const bloqueioLink = motivoBloqueioLink(oferta, marca);
   if (bloqueioLink) {
     return { ok: false, status: "erro", detalhe: bloqueioLink, mensagem, enviosCriados: 0 };
@@ -333,7 +360,14 @@ export async function dispararOferta(
   let ultimoDetalhe = "";
 
   for (const cnx of conexoes) {
-    const r = await enviarParaConexao(cnx, mensagem, oferta.imagem_url);
+    // WhatsApp QR com modelo de botoes configurado: texto e payload diferentes nesse canal
+    const comBotoes = cnx.tipo === "whatsapp_baileys" && Boolean(botoesDaMarca);
+    const r = await enviarParaConexao(
+      cnx,
+      comBotoes ? mensagemBotoes : mensagem,
+      oferta.imagem_url,
+      comBotoes ? botoesDaMarca : undefined
+    );
     db.prepare(
       "INSERT INTO envios (id, oferta_id, conexao_id, canal, destino, status, detalhe, mensagem, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
     ).run(
@@ -344,7 +378,7 @@ export async function dispararOferta(
       cnx.destino || cnx.nome,
       r.ok ? "enviado" : "erro",
       r.detalhe,
-      mensagem,
+      comBotoes ? mensagemBotoes : mensagem,
       new Date().toISOString()
     );
     if (r.ok) sucessos++;
@@ -475,11 +509,22 @@ export async function dispararOfertaEmGrupos(
         : opcoes.mensagemCustom?.trim()
           ? mensagem.split(oferta.url_afiliado).join(urlCanal)
           : formatarMensagemOferta(ofertaCanal, templatePadrao);
+    // Modelo com botoes (copiar codigo + ver oferta): so WhatsApp QR do proprio grupo,
+    // sem mensagem custom na Esteira, e so quando a oferta tem cupom.
+    const templateBotoes = (marca?.template_mensagem_botoes || "").trim();
+    const usarBotoesAqui =
+      Boolean(templateBotoes) &&
+      Boolean(ofertaCanal.cupom) &&
+      !viaBuffer &&
+      !opcoes.mensagemCustom?.trim();
+    const mensagemCanalFinal = usarBotoesAqui
+      ? formatarMensagemOferta(ofertaCanal, templateBotoes)
+      : mensagemCanal;
     // Modo teste: registra como simulado e nao manda nada (WhatsApp ou outras redes; vale pro clique manual tambem)
     if (modoTeste) {
       db.prepare(
         "INSERT INTO envios (id, oferta_id, conexao_id, canal, destino, status, detalhe, mensagem, criado_em) VALUES (?, ?, NULL, ?, ?, 'simulado', ?, ?, ?)"
-      ).run(gerarId("env"), oferta.id, viaBuffer ? "buffer" : "whatsapp_baileys", destino, MSG_MODO_TESTE, mensagemCanal, new Date().toISOString());
+      ).run(gerarId("env"), oferta.id, viaBuffer ? "buffer" : "whatsapp_baileys", destino, MSG_MODO_TESTE, mensagemCanalFinal, new Date().toISOString());
       usados++;
       resultados.push({ destino, ok: true });
       continue;
@@ -510,7 +555,8 @@ export async function dispararOfertaEmGrupos(
         headers: { "Content-Type": "application/json", ...cabecalhosWhatsapp() },
         body: JSON.stringify({
           destino,
-          texto: mensagemCanal,
+          texto: mensagemCanalFinal,
+          ...(usarBotoesAqui ? { botoes: botoesDaOferta(ofertaCanal.cupom, urlCanal) } : {}),
           ...(opcoes.instancia ? { instancia: opcoes.instancia } : {}),
           ...(oferta.imagem_url ? { imagem_url: oferta.imagem_url } : {}),
         }),
@@ -526,8 +572,12 @@ export async function dispararOfertaEmGrupos(
         oferta.id,
         destino,
         ok ? "enviado" : "erro",
-        ok ? "Enviado direto para grupo via WhatsApp QR." : d.erro || "Falha no envio.",
-        mensagemCanal,
+        ok
+          ? usarBotoesAqui
+            ? "Enviado para grupo via WhatsApp QR com botoes (copiar codigo + link)."
+            : "Enviado direto para grupo via WhatsApp QR."
+          : d.erro || "Falha no envio.",
+        mensagemCanalFinal,
         new Date().toISOString()
       );
     } catch (e) {

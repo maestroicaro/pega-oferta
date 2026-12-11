@@ -17,6 +17,8 @@ export interface Marca {
   aliexpress_id: string;
   awin_id: string;
   template_mensagem: string;
+  /** Modelo da mensagem com botoes (copiar codigo + link). Vazio = envia como texto normal. */
+  template_mensagem_botoes: string;
   ativa: number;
   criado_em: string;
 }
@@ -153,6 +155,7 @@ export function getDb(): DatabaseSync {
       aliexpress_id TEXT NOT NULL DEFAULT '',
       awin_id TEXT NOT NULL DEFAULT '',
       template_mensagem TEXT NOT NULL,
+      template_mensagem_botoes TEXT NOT NULL DEFAULT '',
       ativa INTEGER NOT NULL DEFAULT 1,
       criado_em TEXT NOT NULL
     );
@@ -227,6 +230,12 @@ export function getDb(): DatabaseSync {
       valor TEXT NOT NULL
     );
   `);
+
+  // Migracao leve para bancos que ja existiam antes da coluna dos botoes
+  const colunasMarcas = db.prepare("PRAGMA table_info(marcas)").all() as Array<{ name: string }>;
+  if (!colunasMarcas.some((c) => c.name === "template_mensagem_botoes")) {
+    db.exec("ALTER TABLE marcas ADD COLUMN template_mensagem_botoes TEXT NOT NULL DEFAULT ''");
+  }
 
   seedInitialData(db);
   limparDemosEDuplicadas(db);

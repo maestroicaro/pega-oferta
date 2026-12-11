@@ -33,6 +33,7 @@ interface Marca {
   aliexpress_id: string;
   awin_id: string;
   template_mensagem: string;
+  template_mensagem_botoes?: string;
 }
 
 const PLACEHOLDERS = new Set(["suatag-20", "sua_tag_ml", "seu_id_shopee", "pegaoferta-20"]);
@@ -503,6 +504,26 @@ export default function MarcasPage() {
           onSalvo={(novo) => {
             setSelecionada({ ...selecionada, template_mensagem: novo });
             setAviso("Modelo de mensagem salvo — já vale para os próximos disparos!");
+          }}
+        />
+      )}
+
+      {/* Modelo da mensagem com botoes (copiar codigo + ver oferta) para WhatsApp QR */}
+      {selecionada && (
+        <EditorMensagemOferta
+          key={`${selecionada.id}-botoes`}
+          marcaId={selecionada.id}
+          marcaNome={selecionada.nome}
+          templateInicial={selecionada.template_mensagem_botoes || ""}
+          campo="template_mensagem_botoes"
+          titulo="Modelo com Botões (Copiar Código + Ver Oferta)"
+          onSalvo={(novo) => {
+            setSelecionada({ ...selecionada, template_mensagem_botoes: novo });
+            setAviso(
+              novo.trim()
+                ? "Modelo com botões salvo! Ofertas com cupom vão para o WhatsApp com os botões."
+                : "Botões desativados — voltando a enviar tudo como texto normal."
+            );
           }}
         />
       )}

@@ -10,6 +10,14 @@
 <p align="center">Grupo de ofertas no piloto automático: garimpa, troca o link pela sua tag e dispara no WhatsApp.</p>
 
 
+## 🖱️ Cupom em botão de "Copiar código" + botão de "Ver oferta" (v1.4.2)
+
+- 🖱️ **No WhatsApp QR (Baileys), o cupom pode virar um botão nativo de copiar código**, aquele de mensagens OTP: o grupo recebe a mensagem com os botões **"Copiar código"** e **"Ver oferta"** (link com a sua tag e o rastreamento do grupo), em vez do cupom e do link em texto corrido.
+- ⚙️ **Como ligar:** em **Contas de Afiliado**, logo abaixo do modelo normal, preencha o **"Modelo com Botões (Copiar Código + Ver Oferta)"** com um dos presets e salve. Deixando vazio, tudo continua indo como texto normal, como sempre.
+- 🧠 **Regras automáticas:** o modo com botões só entra em ação quando (1) a oferta **tem cupom**, (2) o destino é WhatsApp QR (a foto do produto vai no cabeçalho da mesma bolha), e (3) você não escreveu uma mensagem customizada na Esteira para aquela oferta. Sem cupom? Vai como texto normal. Evolution API, Z-API, Telegram e Buffer continuam como eram.
+- 🛟 **Não travar nunca:** se o envio com botões falhar (é um recurso não-oficial do WhatsApp), o serviço cai automaticamente para o envio de texto simples e registra o motivo nos logs — a oferta não deixa de sair.
+- 🔌 O serviço do WhatsApp também aceita os botões direto no `/enviar`: `botoes: [{"tipo": "copiar", "texto": "Copiar código", "codigo": "JBL15"}, {"tipo": "url", "texto": "Ver oferta", "url": "https://..."}]` (até 3 botões).
+
 ## 📸 Foto do produto, WhatsApp sempre conectado e preço com frete (v1.4.1)
 
 - 📸 **Oferta de canal do Telegram e de grupo do WhatsApp sai com a foto do produto**, não mais com a arte ou o logo do grupo. A foto vem da página do produto na loja:

@@ -31,7 +31,8 @@ export async function PATCH(
       mercadolivre_tag = ?,
       aliexpress_id = ?,
       awin_id = ?,
-      template_mensagem = ?
+      template_mensagem = ?,
+      template_mensagem_botoes = ?
     WHERE id = ?
   `).run(
     body.nome ?? atual.nome,
@@ -45,6 +46,7 @@ export async function PATCH(
     body.aliexpress_id ?? atual.aliexpress_id,
     body.awin_id ?? atual.awin_id,
     body.template_mensagem ?? atual.template_mensagem,
+    body.template_mensagem_botoes ?? atual.template_mensagem_botoes ?? "",
     id
   );
 

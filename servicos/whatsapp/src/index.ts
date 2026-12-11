@@ -11,6 +11,7 @@
  * - POST /desconectar      -> encerra sessao de uma instancia ({ instancia })
  * - POST /espelho          -> salva lista de grupos espelhados
  * - POST /enviar           -> envia texto (ou foto + legenda) pela instancia escolhida
+ * - POST /enviar           -> com "botoes": mensagem interativa com botao copiar codigo (cta_copy) e/ou abrir link (cta_url)
  */
 import http from "node:http";
 import { lookup } from "node:dns/promises";
@@ -25,6 +26,7 @@ import makeWASocket, {
   DisconnectReason,
   fetchLatestBaileysVersion,
   isJidGroup,
+  prepareWAMessageMedia,
   S_WHATSAPP_NET,
   useMultiFileAuthState,
   type WASocket,
@@ -761,6 +763,84 @@ async function enviarComPrazo(inst: InstanciaWa, jid: string, conteudo: Paramete
   }
 }
 
+/** Botao interativo do painel: { tipo: "copiar", texto, codigo } ou { tipo: "url", texto, url }. */
+function normalizarBotoes(brutos: unknown): Array<Record<string, string>> | null {
+  if (!Array.isArray(brutos)) return null;
+  const lista: Array<Record<string, string>> = [];
+  for (const b of brutos.slice(0, 3)) {
+    const o = (b || {}) as Record<string, unknown>;
+    const texto = String(o.texto || "").trim().slice(0, 45);
+    if (o.tipo === "copiar") {
+      const codigo = String(o.codigo || "").trim();
+      if (codigo) {
+        lista.push({
+          name: "cta_copy",
+          buttonParamsJson: JSON.stringify({
+            display_text: texto || "Copiar código",
+            id: crypto.randomUUID(),
+            copy_code: codigo,
+          }),
+        });
+      }
+    } else if (o.tipo === "url") {
+      const url = String(o.url || "").trim();
+      if (/^https?:\/\//i.test(url)) {
+        lista.push({
+          name: "cta_url",
+          buttonParamsJson: JSON.stringify({
+            display_text: texto || "Ver oferta",
+            id: crypto.randomUUID(),
+            url,
+            merchant_url: url,
+          }),
+        });
+      }
+    }
+  }
+  return lista.length ? lista : null;
+}
+
+/**
+ * Mensagem interativa (native flow): texto + botao copiar codigo + botao de link.
+ * A foto do produto entra como cabecalho da mesma bolha quando houver.
+ * Recurso nao-oficial do WhatsApp: se o envio falhar, quem chama cai para texto simples.
+ */
+async function enviarComBotoes(
+  inst: InstanciaWa,
+  jid: string,
+  texto: string,
+  botoes: Array<Record<string, string>>,
+  imagemUrl: string
+) {
+  const interativa: Record<string, unknown> = {
+    body: { text: texto || " " },
+    nativeFlowMessage: { buttons: botoes },
+  };
+  if (imagemUrl && /^https?:\/\//i.test(imagemUrl)) {
+    try {
+      const foto = await baixarImagemSegura(imagemUrl);
+      if (foto) {
+        const midia = await prepareWAMessageMedia(
+          { image: foto },
+          { upload: inst.sock!.waUploadToServer }
+        );
+        const imagemMsg = (midia as { imageMessage?: unknown }).imageMessage;
+        if (imagemMsg) {
+          interativa.header = { hasMediaAttachment: true, imageMessage: imagemMsg };
+        }
+      }
+    } catch {
+      /* Sem foto no cabecalho: segue com texto + botoes. */
+    }
+  }
+  return await enviarComPrazo(
+    inst,
+    jid,
+    // A tipagem do Baileys 7 ainda nao declara interactiveMessage, mas o runtime aceita
+    { interactiveMessage: interativa } as unknown as Parameters<WASocket["sendMessage"]>[1]
+  );
+}
+
 function resolverInstanciaParaEnvio(idDesejado?: string): InstanciaWa | undefined {
   if (idDesejado && instancias.has(idDesejado)) {
     const chosen = instancias.get(idDesejado)!;
@@ -1018,7 +1098,20 @@ const server = http.createServer(async (req, res) => {
         ? destinoRaw
         : `${destinoRaw.replace(/\D/g, "")}@s.whatsapp.net`;
 
+      // Mensagem interativa (botoes copiar/link): se falhar, cai para o envio normal em texto
+      const botoes = normalizarBotoes(body.botoes);
       let sent;
+      if (botoes) {
+        try {
+          sent = await enviarComBotoes(inst, jid, texto, botoes, imagemUrl);
+          if (sent?.key?.id) lembrarId(enviadosIds, sent.key.id);
+          return responder(res, 200, { ok: true, id: sent?.key?.id || null, instancia: inst.id, botoes: true });
+        } catch (e) {
+          registrar(inst, `envio com botoes falhou, caindo para texto simples: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+
+      if (!sent) {
       if (imagemBase64) {
         try {
           const limpo = imagemBase64.replace(/^data:image\/\w+;base64,/, "");
@@ -1038,6 +1131,7 @@ const server = http.createServer(async (req, res) => {
         }
       } else {
         sent = await enviarComPrazo(inst, jid, { text: texto });
+      }
       }
       if (sent?.key?.id) lembrarId(enviadosIds, sent.key.id);
       return responder(res, 200, { ok: true, id: sent?.key?.id || null, instancia: inst.id });
