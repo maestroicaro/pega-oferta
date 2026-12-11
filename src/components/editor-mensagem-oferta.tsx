@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, MessageSquareText, Save, Sparkles } from "lucide-react";
+import { Check, Copy, ExternalLink, MessageSquareText, Save, Sparkles } from "lucide-react";
 
 interface Props {
   marcaId: string;
@@ -291,35 +291,51 @@ export function EditorMensagemOferta({
           </div>
 
           <div className="flex-1 rounded-[16px] border border-linha bg-[#efeae2] p-4">
-            <div className="ml-auto max-w-[320px] overflow-hidden rounded-[12px] rounded-tr-[4px] bg-[#d9fdd3] p-2 shadow-sm">
-              <div className="flex h-28 items-center justify-center rounded-[8px] bg-white/90 text-xs font-semibold text-[#57524b]">
-                [Foto oficial do produto]
-              </div>
-              <div className="mt-2 space-y-0.5 whitespace-pre-wrap break-words px-1 text-[12.5px] leading-snug text-[#111b21]">
-                {previewTexto.split("\n").map((l, i) => (
-                  <p key={i} className={l === "" ? "h-2" : ""}>
-                    {formatarLinhaWhatsApp(l)}
-                  </p>
-                ))}
-              </div>
-              {modoBotoes && (
-                <div className="mt-2 flex justify-end gap-1.5">
-                  <span
-                    className={`rounded-full px-3 py-1.5 text-[11px] font-semibold ${
-                      comCupom
-                        ? "bg-white text-[#111b21] shadow-sm"
-                        : "border border-[#c9d1c7] bg-transparent text-[#86969f]"
+            {modoBotoes ? (
+              /* Cartao interativo do WhatsApp: foto no topo, texto no corpo branco e
+                 botoes em linhas largas centralizadas com divisórias (estilo native flow). */
+              <div className="ml-auto max-w-[320px] overflow-hidden rounded-[12px] bg-white shadow-sm">
+                <div className="flex h-28 items-center justify-center bg-[#f0f2f5] text-xs font-semibold text-[#57524b]">
+                  [Foto oficial do produto]
+                </div>
+                <div className="space-y-0.5 whitespace-pre-wrap break-words px-3 pt-2.5 text-[12.5px] leading-snug text-[#111b21]">
+                  {previewTexto.split("\n").map((l, i) => (
+                    <p key={i} className={l === "" ? "h-2" : ""}>
+                      {formatarLinhaWhatsApp(l)}
+                    </p>
+                  ))}
+                </div>
+                <p className="mb-1.5 mt-1 pr-3 text-right text-[10px] text-[#667781]">19:42 ✓✓</p>
+                <div className="border-t border-[#e9ebeb]">
+                  <div
+                    className={`flex items-center justify-center gap-2 border-b border-[#e9ebeb] px-3 py-3 text-[12.5px] font-medium ${
+                      comCupom ? "text-[#3b4a54]" : "text-[#86969f]"
                     }`}
                   >
-                    {comCupom ? "⌨ Copiar código: JBL15" : "Copiar código (sem cupom)"}
-                  </span>
-                  <span className="rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#111b21] shadow-sm">
-                    🔗 Ver oferta
-                  </span>
+                    <Copy className="h-3.5 w-3.5 shrink-0 text-[#00a884]" />
+                    <span>{comCupom ? "Copiar código: JBL15" : "Copiar código (sem cupom)"}</span>
+                  </div>
+                  <div className="flex items-center justify-center gap-2 px-3 py-3 text-[12.5px] font-medium text-[#3b4a54]">
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#00a884]" />
+                    <span>Ver oferta</span>
+                  </div>
                 </div>
-              )}
-              <p className="mt-1 text-right text-[10px] text-[#667781]">19:42 ✓✓</p>
-            </div>
+              </div>
+            ) : (
+              <div className="ml-auto max-w-[320px] overflow-hidden rounded-[12px] rounded-tr-[4px] bg-[#d9fdd3] p-2 shadow-sm">
+                <div className="flex h-28 items-center justify-center rounded-[8px] bg-white/90 text-xs font-semibold text-[#57524b]">
+                  [Foto oficial do produto]
+                </div>
+                <div className="mt-2 space-y-0.5 whitespace-pre-wrap break-words px-1 text-[12.5px] leading-snug text-[#111b21]">
+                  {previewTexto.split("\n").map((l, i) => (
+                    <p key={i} className={l === "" ? "h-2" : ""}>
+                      {formatarLinhaWhatsApp(l)}
+                    </p>
+                  ))}
+                </div>
+                <p className="mt-1 text-right text-[10px] text-[#667781]">19:42 ✓✓</p>
+              </div>
+            )}
           </div>
         </div>
       </div>
