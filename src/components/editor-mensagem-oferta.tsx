@@ -312,11 +312,11 @@ export function EditorMensagemOferta({
                       comCupom ? "text-[#3b4a54]" : "text-[#86969f]"
                     }`}
                   >
-                    <Copy className="h-3.5 w-3.5 shrink-0 text-[#00a884]" />
+                    <Copy className="h-[18px] w-[18px] shrink-0 text-[#00a884]" />
                     <span>{comCupom ? "Copiar código: JBL15" : "Copiar código (sem cupom)"}</span>
                   </div>
                   <div className="flex items-center justify-center gap-2 px-3 py-3 text-[12.5px] font-medium text-[#3b4a54]">
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#00a884]" />
+                    <ExternalLink className="h-[18px] w-[18px] shrink-0 text-[#00a884]" />
                     <span>Ver oferta</span>
                   </div>
                 </div>
