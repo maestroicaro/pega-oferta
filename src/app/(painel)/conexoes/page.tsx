@@ -66,6 +66,8 @@ const NOMES_ESCOPO: Record<EndpointV1["escopo"], string> = {
   ofertas: "ofertas",
   cupons: "cupons",
   disparar: "disparar",
+  curar: "curar",
+  configurar: "configurar",
 };
 
 function CartaoEndpoint({ e }: { e: EndpointV1 }) {
@@ -126,7 +128,7 @@ export default function ConexoesPage() {
   // API Tokens para IAs / OpenBot
   const [tokensApi, setTokensApi] = useState<ApiTokenItem[]>([]);
   const [nomeNovoToken, setNomeNovoToken] = useState("");
-  const [acessoNovoToken, setAcessoNovoToken] = useState<"completo" | "leitura">("completo");
+  const [acessoNovoToken, setAcessoNovoToken] = useState<"completo" | "agente" | "leitura">("completo");
   const [baseApi, setBaseApi] = useState("http://localhost:3000");
   useEffect(() => {
     setBaseApi(window.location.origin);
@@ -229,7 +231,12 @@ export default function ConexoesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           nome: nomeNovoToken.trim() || "OpenBot / IA",
-          escopos: acessoNovoToken === "leitura" ? "ler" : "ler,ofertas,cupons,disparar",
+          escopos:
+            acessoNovoToken === "leitura"
+              ? "ler"
+              : acessoNovoToken === "agente"
+                ? "ler,curar,configurar"
+                : "ler,ofertas,cupons,disparar,curar,configurar",
         }),
       });
       const data = (await res.json()) as { token?: { token: string } };
@@ -520,11 +527,12 @@ export default function ConexoesPage() {
           />
           <select
             value={acessoNovoToken}
-            onChange={(e) => setAcessoNovoToken(e.target.value as "completo" | "leitura")}
+            onChange={(e) => setAcessoNovoToken(e.target.value as "completo" | "agente" | "leitura")}
             className="campo text-sm sm:w-56"
             aria-label="Permissões do token"
           >
             <option value="completo">Acesso completo (ler, cadastrar e disparar)</option>
+            <option value="agente">Agente: ler, curar e ajustar regras (sem disparar)</option>
             <option value="leitura">Só leitura (agentes de IA)</option>
           </select>
           <button

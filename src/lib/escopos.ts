@@ -5,14 +5,18 @@
  * - ofertas   -> cadastrar ofertas (POST /ofertas)
  * - cupons    -> cadastrar cupons (POST /cupons)
  * - disparar  -> enviar para grupos (POST /disparar)
+ * - curar     -> aprovar/descartar ofertas e mexer na esteira (nao envia nada)
+ * - configurar -> regras dos grupos, fontes e modelos de mensagem (dentro dos tetos anti-ban)
  *
  * Tokens criados antes das permissoes existirem nao tem "ler" na lista: eles continuam com acesso
  * total, para nenhuma integracao antiga (n8n, extensao, OpenBot) parar de funcionar.
  */
-export const ESCOPOS_VALIDOS = ["ler", "ofertas", "cupons", "disparar"] as const;
+export const ESCOPOS_VALIDOS = ["ler", "ofertas", "cupons", "disparar", "curar", "configurar"] as const;
 export type Escopo = (typeof ESCOPOS_VALIDOS)[number];
 
-export const ESCOPOS_COMPLETO = "ler,ofertas,cupons,disparar";
+export const ESCOPOS_COMPLETO = "ler,ofertas,cupons,disparar,curar,configurar";
+/** Agente que cuida da operacao mas nao envia nada: le, cura a esteira e ajusta regras. */
+export const ESCOPOS_AGENTE = "ler,curar,configurar";
 export const ESCOPOS_LEITURA = "ler";
 
 /** Lista limpa, sem repetidos e so com escopos conhecidos. Vazia vira acesso completo. */
@@ -47,5 +51,6 @@ export function descreverEscopos(escopos: string | null | undefined): string {
   const n = normalizarEscopos(escopos);
   if (n === ESCOPOS_LEITURA) return "só leitura";
   if (n === ESCOPOS_COMPLETO) return "acesso completo";
+  if (n === ESCOPOS_AGENTE) return "agente (ler, curar, configurar — sem disparar)";
   return n.replace(/,/g, ", ");
 }

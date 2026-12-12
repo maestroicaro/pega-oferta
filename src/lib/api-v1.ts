@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { autenticarApiV1, type AuthApiV1 } from "./api-tokens";
 import type { Escopo } from "./escopos";
+import { excedeuEscritas } from "./tetos-api";
 
 /**
  * Confere o token (e a permissao) de uma rota da /api/v1.
@@ -61,4 +62,27 @@ export function lerCursor(bruto: string | null): { criado_em: string; id: string
   } catch {
     return null;
   }
+}
+
+/**
+ * Rota de escrita da fase 2: confere token, permissao e o limite de alteracoes por hora.
+ * Devolve a origem (nome do token) para a auditoria.
+ */
+export async function exigirEscritaV1(
+  req: Request,
+  escopo: Escopo
+): Promise<{ negado: NextResponse | null; origem: string; escopos: string }> {
+  const { negado, auth } = exigirApiV1(req, escopo);
+  if (negado) return { negado, origem: "", escopos: "" };
+  const escopos = auth.escopos || "";
+  const origem = auth.origem || "desconhecido";
+  const erro = excedeuEscritas(origem);
+  if (erro) return { negado: NextResponse.json({ erro }, { status: 429 }), origem, escopos };
+  return { negado: null, origem, escopos };
+}
+
+/** Corpo JSON como objeto (lixo vira {}). */
+export async function corpoJson(req: Request): Promise<Record<string, unknown>> {
+  const b = await req.json().catch(() => null);
+  return b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : {};
 }

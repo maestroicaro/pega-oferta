@@ -15,7 +15,7 @@ export interface ParametroV1 {
 }
 
 export interface EndpointV1 {
-  metodo: "GET" | "POST";
+  metodo: "GET" | "POST" | "PATCH";
   caminho: string;
   escopo: Escopo;
   resumo: string;
@@ -143,6 +143,34 @@ export const ENDPOINTS_V1: EndpointV1[] = [
       LIMITE(50, 200),
     ],
   },
+  {
+    metodo: "GET",
+    caminho: "/api/v1/fontes",
+    escopo: "ler",
+    resumo: "Fontes de ofertas",
+    descricao: "Fontes de onde o pega garimpa ofertas (RSS, canais espelhados), ligadas ou não, e os tetos de fontes.",
+    parametros: [],
+  },
+  {
+    metodo: "GET",
+    caminho: "/api/v1/modelos",
+    escopo: "ler",
+    resumo: "Modelos de mensagem",
+    descricao: "Modelo simples e com botões de cada conta de afiliado, e as variáveis aceitas ({{titulo}}, {{link}}...).",
+    parametros: [],
+  },
+  {
+    metodo: "GET",
+    caminho: "/api/v1/auditoria",
+    escopo: "ler",
+    resumo: "O que a API alterou",
+    descricao: "Cada alteração feita por token (regras, fontes, modelos, esteira, status), com o antes e o depois.",
+    parametros: [
+      { nome: "origem", onde: "query", tipo: "string", descricao: "Nome do token." },
+      { nome: "desde", onde: "query", tipo: "string", descricao: "Data inicial (ISO ou AAAA-MM-DD)." },
+      LIMITE(50, 200),
+    ],
+  },
   // ---------- Escrita ----------
   {
     metodo: "POST",
@@ -185,6 +213,92 @@ export const ENDPOINTS_V1: EndpointV1[] = [
       { nome: "imagem_url", onde: "body", tipo: "string", descricao: "Foto para o texto livre." },
       { nome: "instancia", onde: "body", tipo: "string", descricao: "Número do WhatsApp que envia." },
       { nome: "ignorar_travas", onde: "body", tipo: "boolean", descricao: "Passa por cima do limite, janela e intervalo." },
+    ],
+  },
+  // ---------- Curadoria e configuração (fase 2) ----------
+  {
+    metodo: "POST",
+    caminho: "/api/v1/esteira",
+    escopo: "curar",
+    resumo: "Descartar ou devolver na esteira",
+    descricao:
+      "Descarta uma oferta da fila de um grupo ou devolve para a fila. Não envia nada; num grupo em modo auto, a fila sai no ritmo do grupo. Vários de uma vez: itens (até 50).",
+    parametros: [
+      { nome: "jid", onde: "body", tipo: "string", descricao: "Grupo (JID)." },
+      { nome: "oferta_id", onde: "body", tipo: "string", descricao: "Oferta (ofr_...)." },
+      { nome: "acao", onde: "body", tipo: "string", descricao: "descartar ou voltar.", exemplo: "descartar" },
+      { nome: "itens", onde: "body", tipo: "array", descricao: "Lista de { jid, oferta_id, acao } no lugar dos campos acima." },
+    ],
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/api/v1/ofertas/{id}",
+    escopo: "curar",
+    resumo: "Mudar status da oferta",
+    descricao:
+      "nova ou descartada. aprovada pede também a permissão disparar, porque oferta aprovada pode sair pelas conexões antigas. Oferta já enviada não muda.",
+    parametros: [
+      { nome: "id", onde: "path", tipo: "string", obrigatorio: true, descricao: "ID da oferta (ofr_...)." },
+      { nome: "status", onde: "body", tipo: "string", obrigatorio: true, descricao: "nova, aprovada ou descartada." },
+    ],
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/api/v1/grupos/{jid}",
+    escopo: "configurar",
+    resumo: "Ajustar regras de um grupo",
+    descricao:
+      "Nichos, desconto mínimo, lojas, faixa de preço, ofertas por rodada e intervalo, pausar. Fora dos tetos anti-ban é recusado (veja tetos na resposta de erro). Ligar o modo auto só pelo painel.",
+    parametros: [
+      { nome: "jid", onde: "path", tipo: "string", obrigatorio: true, descricao: "JID do grupo (codificado na URL)." },
+      { nome: "nichos", onde: "body", tipo: "array", descricao: "IDs de nicho (ver GET /grupos)." },
+      { nome: "desconto_min", onde: "body", tipo: "integer", descricao: "Desconto mínimo em % (0 a 95)." },
+      { nome: "lojas", onde: "body", tipo: "array", descricao: "amazon, mercadolivre, shopee, aliexpress (vazio = todas)." },
+      { nome: "preco_min", onde: "body", tipo: "number", descricao: "Preço mínimo." },
+      { nome: "preco_max", onde: "body", tipo: "number", descricao: "Preço máximo (0 = sem teto)." },
+      { nome: "por_ciclo", onde: "body", tipo: "integer", descricao: "Ofertas por rodada (1 ao teto, padrão 3)." },
+      { nome: "intervalo_envio_min", onde: "body", tipo: "integer", descricao: "Minutos entre rodadas (piso padrão 15)." },
+      { nome: "ativo", onde: "body", tipo: "boolean", descricao: "false pausa o grupo." },
+      { nome: "modo", onde: "body", tipo: "string", descricao: "manual (auto só pelo painel)." },
+    ],
+  },
+  {
+    metodo: "POST",
+    caminho: "/api/v1/fontes",
+    escopo: "configurar",
+    resumo: "Cadastrar fonte",
+    descricao: "Nova fonte RSS ou espelho. URL já cadastrada é religada em vez de duplicada. Respeita o teto de fontes ativas.",
+    parametros: [
+      { nome: "nome", onde: "body", tipo: "string", obrigatorio: true, descricao: "Nome da fonte." },
+      { nome: "url", onde: "body", tipo: "string", obrigatorio: true, descricao: "Endereço http(s) público." },
+      { nome: "tipo", onde: "body", tipo: "string", descricao: "rss (padrão) ou espelho." },
+      { nome: "intervalo_min", onde: "body", tipo: "integer", descricao: "Minutos entre coletas (piso padrão 10)." },
+    ],
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/api/v1/fontes/{id}",
+    escopo: "configurar",
+    resumo: "Ligar, desligar ou ajustar fonte",
+    descricao: "Liga/desliga, renomeia ou muda o intervalo de coleta. Apagar, só pelo painel.",
+    parametros: [
+      { nome: "id", onde: "path", tipo: "string", obrigatorio: true, descricao: "ID da fonte (fnt_...)." },
+      { nome: "ativa", onde: "body", tipo: "boolean", descricao: "Ligada ou não." },
+      { nome: "nome", onde: "body", tipo: "string", descricao: "Novo nome." },
+      { nome: "intervalo_min", onde: "body", tipo: "integer", descricao: "Minutos entre coletas." },
+    ],
+  },
+  {
+    metodo: "PATCH",
+    caminho: "/api/v1/modelos/{id}",
+    escopo: "configurar",
+    resumo: "Trocar modelo de mensagem",
+    descricao:
+      "Modelo simples (precisa de {{link}}) e/ou com botões de uma conta de afiliado. Variáveis desconhecidas são recusadas. Tags de afiliado ficam só no painel.",
+    parametros: [
+      { nome: "id", onde: "path", tipo: "string", obrigatorio: true, descricao: "ID da conta de afiliado (ver GET /modelos)." },
+      { nome: "template_mensagem", onde: "body", tipo: "string", descricao: "Modelo simples." },
+      { nome: "template_mensagem_botoes", onde: "body", tipo: "string", descricao: "Modelo com botões (vazio = usar o simples)." },
     ],
   },
 ];
@@ -238,10 +352,10 @@ export function gerarOpenApi(servidor: string) {
     openapi: "3.1.0",
     info: {
       title: "pega-oferta API v1",
-      version: "1.5.0",
+      version: "1.6.0",
       description:
         "API para agentes de IA, n8n e Make. Autentique com Authorization: Bearer po_live_... (token criado em Conexões > API). " +
-        "Permissões: ler (consultas), ofertas, cupons, disparar.",
+        "Permissões: ler (consultas), ofertas, cupons, disparar, curar (esteira e status), configurar (regras, fontes, modelos).",
     },
     servers: [{ url: servidor }],
     security: [{ bearer: [] }],

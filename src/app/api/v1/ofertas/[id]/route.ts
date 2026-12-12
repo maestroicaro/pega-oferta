@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
-import { exigirApiV1 } from "@/lib/api-v1";
+import { corpoJson, exigirApiV1, exigirEscritaV1 } from "@/lib/api-v1";
+import { temEscopo } from "@/lib/escopos";
+import { registrarAuditoria } from "@/lib/tetos-api";
 import { getDbV3 } from "@/lib/db-v3";
 import { getDbGrupos, listarGrupos } from "@/lib/grupos";
 import { cliquesDaOferta } from "@/lib/link-proprio";
@@ -51,4 +53,30 @@ export async function GET(req: Request, context: { params: Promise<{ id: string 
     },
     historico_preco,
   });
+}
+
+/**
+ * Muda o status geral de uma oferta: descartada ou nova (permissao "curar").
+ * aprovada tambem pede "disparar", porque ofertas aprovadas saem pelas conexoes antigas
+ * (Telegram, webhook...) quando "disparar aprovadas" esta ligado no painel.
+ */
+export async function PATCH(req: Request, context: { params: Promise<{ id: string }> }) {
+  const { negado, origem, escopos } = await exigirEscritaV1(req, "curar");
+  if (negado) return negado;
+  const { id } = await context.params;
+  const b = await corpoJson(req);
+  const status = String(b.status || "");
+  if (!["nova", "aprovada", "descartada"].includes(status)) {
+    return NextResponse.json({ erro: "status deve ser nova, aprovada ou descartada." }, { status: 400 });
+  }
+  if (status === "aprovada" && !temEscopo(escopos, "disparar")) {
+    return NextResponse.json({ erro: 'Aprovar pode enviar a oferta: o token precisa também da permissão "disparar".' }, { status: 403 });
+  }
+  const db = getDbV3();
+  const atual = db.prepare("SELECT status FROM ofertas WHERE id = ?").get(id) as { status: string } | undefined;
+  if (!atual) return NextResponse.json({ erro: "Oferta nao encontrada." }, { status: 404 });
+  if (atual.status === "enviada") return NextResponse.json({ erro: "Oferta já enviada." }, { status: 409 });
+  db.prepare("UPDATE ofertas SET status = ? WHERE id = ?").run(status, id);
+  registrarAuditoria(origem, "oferta.status", id, atual.status, status);
+  return NextResponse.json({ ok: true, id, status });
 }
