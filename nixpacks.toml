@@ -1,5 +1,12 @@
 # Usado pelo EasyPanel (builder Nixpacks), que nao le o Dockerfile do repo.
-# O painel precisa escutar em 0.0.0.0 para o proxy (Traefik) alcançar o container.
-# Instalacoes locais (instalar.sh / instalar.bat) continuam com `npm start` em 127.0.0.1.
+# Sobe o painel e o servico do WhatsApp (QR Code) juntos (scripts/docker.mjs). O painel escuta
+# em 0.0.0.0 para o proxy (Traefik) alcancar o container; o servico do WhatsApp, so em 127.0.0.1.
+# Instalacoes locais (instalar.sh / instalar.bat) continuam com `npm run tudo`.
+
+[phases.install]
+# O servico do WhatsApp tem package.json proprio (servicos/whatsapp).
+cmds = ["npm ci", "cd servicos/whatsapp && npm ci"]
+
 [start]
-cmd = "npx next start -H 0.0.0.0"
+# As sessoes do WhatsApp ficam no volume de dados: a conexao sobrevive a um novo deploy.
+cmd = "WHATSAPP_DIR=/app/dados/whatsapp node scripts/docker.mjs"

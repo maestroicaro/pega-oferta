@@ -37,8 +37,15 @@ import QRCode from "qrcode";
 const HOST = process.env.WHATSAPP_HOST || "127.0.0.1";
 const PORT = Number(process.env.WHATSAPP_PORT) || 4320;
 const APP_URL = (process.env.APP_URL || "http://127.0.0.1:3000").replace(/\/+$/, "");
-const ESPELHO_FILE = path.resolve(process.cwd(), ".espelho.json");
-const INSTANCIAS_FILE = path.resolve(process.cwd(), ".instancias.json");
+/**
+ * Pasta das sessoes (.sessao*) e dos arquivos de estado (.espelho.json, .instancias.json).
+ * Padrao: a pasta de onde o servico foi iniciado. No Docker, aponte para o volume
+ * (ex.: WHATSAPP_DIR=/app/dados/whatsapp) para a conexao sobreviver a um novo deploy.
+ */
+const DIR_BASE = process.env.WHATSAPP_DIR?.trim() ? path.resolve(process.env.WHATSAPP_DIR) : process.cwd();
+fsSync.mkdirSync(DIR_BASE, { recursive: true });
+const ESPELHO_FILE = path.resolve(DIR_BASE, ".espelho.json");
+const INSTANCIAS_FILE = path.resolve(DIR_BASE, ".instancias.json");
 const CACHE_GRUPOS_TTL_MS = 5 * 60_000;
 
 /**
@@ -161,8 +168,8 @@ function lembrarId(conjunto: Set<string>, id: string) {
 
 function dirDaInstancia(id: string): string {
   return id === "principal"
-    ? path.resolve(process.cwd(), ".sessao")
-    : path.resolve(process.cwd(), `.sessao-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`);
+    ? path.resolve(DIR_BASE, ".sessao")
+    : path.resolve(DIR_BASE, `.sessao-${id.replace(/[^a-zA-Z0-9_-]/g, "")}`);
 }
 
 function criarRegistroInstancia(id: string, nome?: string): InstanciaWa {
